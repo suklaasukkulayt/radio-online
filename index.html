@@ -268,10 +268,10 @@
       img.src = imageUrl;
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        canvas.width = 16;
-        canvas.height = 16;
+        canvas.width = 32;
+        canvas.height = 32;
         const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, 16, 16);
+        ctx.drawImage(img, 0, 0, 32, 32);
         const dataUrl = canvas.toDataURL('image/png');
         faviconCache[stationKey] = dataUrl;
         link.href = dataUrl;
