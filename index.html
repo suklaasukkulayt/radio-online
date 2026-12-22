@@ -1,94 +1,156 @@
 <!DOCTYPE html>
-<html lang="fi">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Nettiradio</title>
-  <link id="dynamic-favicon" rel="shortcut icon" href="">
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <title>Online Radio</title>
+  <link id="dynamic-favicon" rel="icon" href="./images/xfm.png">
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
   <style>
+    * {
+      box-sizing: border-box;
+    }
+
     body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: #121212;
-      color: #ffffff;
       display: flex;
-      justify-content: center;
       align-items: center;
+      justify-content: center;
       min-height: 100vh;
       margin: 0;
+      background: #121212;
+      color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
     }
+
     .card {
-      background: #1e1e1e;
-      padding: 2rem;
-      border-radius: 16px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
-      text-align: center;
-      max-width: 400px;
       width: 90%;
+      max-width: 400px;
+      padding: 1.5rem;
+      border-radius: 16px;
+      background: #1e1e1e;
+      box-shadow: 0 8px 24px #0008;
+      text-align: center;
     }
+
+    .player-topbar {
+      display: flex;
+      justify-content: flex-end;
+      margin: -.35rem -.35rem .35rem;
+    }
+
+    .icon-btn {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      place-items: center;
+      border: 1px solid #444;
+      border-radius: 50%;
+      background: #2c2c2c;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .icon-btn:hover {
+      background: #3a3a3a;
+    }
+
+    .icon-btn:disabled {
+      opacity: .55;
+      cursor: wait;
+    }
+
     .badge {
-      font-size: 0.8rem;
-      text-transform: uppercase;
-      letter-spacing: 1px;
+      margin-bottom: .5rem;
       color: #888;
-      margin-bottom: 0.5rem;
+      font-size: .8rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
     }
+
     h1 {
-      font-size: 1.3rem;
-      margin-top: 0;
-      margin-bottom: 1.5rem;
       min-height: 2.8rem;
-      word-break: break-word;
+      margin: 0 0 1.5rem;
+      overflow-wrap: anywhere;
+      font-size: 1.3rem;
     }
+
     .controls {
       display: flex;
       flex-direction: column;
-      gap: 1.2rem;
       align-items: center;
+      gap: 1.2rem;
     }
+
     button {
-      background: #ff4757;
-      color: white;
-      border: none;
-      padding: 0.8rem 2rem;
-      font-size: 1rem;
-      font-weight: bold;
-      border-radius: 25px;
-      cursor: pointer;
-      transition: background 0.2s, transform 0.1s;
       width: 100%;
+      padding: .8rem 2rem;
+      border: 0;
+      border-radius: 25px;
+      background: #ff4757;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background .2s, color .2s, transform .1s;
     }
+
     button:hover {
       background: #ff6b81;
     }
+
     button:active {
-      transform: scale(0.98);
+      transform: scale(.98);
     }
+
     button.playing {
       background: #2ed573;
     }
+
+    button.caching {
+      background: #f1c40f;
+      color: #171717;
+      cursor: progress;
+    }
+
+    button.caching:hover {
+      background: #f7d34b;
+    }
+
+    .play-hint {
+      margin-top: -.85rem;
+      color: #888;
+      font-size: .72rem;
+      line-height: 1.35;
+      text-align: center;
+    }
+
     .control-group {
       width: 100%;
-      text-align: left;
-      font-size: 0.85rem;
       color: #aaa;
+      font-size: .85rem;
+      text-align: left;
     }
-    select, input[type="range"] {
+
+    select,
+    input[type="range"] {
       width: 100%;
-      margin-top: 0.4rem;
-      box-sizing: border-box;
+      margin-top: .4rem;
     }
+
     select {
-      background: #2c2c2c;
-      color: white;
+      padding: .5rem;
       border: 1px solid #444;
-      padding: 0.5rem;
       border-radius: 6px;
+      background: #2c2c2c;
+      color: #fff;
     }
+
     input[type="range"] {
       accent-color: #ff4757;
       cursor: pointer;
     }
+
     .volume-container {
       display: flex;
       align-items: center;
@@ -97,16 +159,25 @@
   </style>
 </head>
 <body>
+  <main class="card">
+    <div class="player-topbar">
+      <button id="find-track-btn" class="icon-btn" type="button" aria-label="Search track" title="Search track">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <circle cx="10.8" cy="10.8" r="6.8"></circle>
+          <path d="m16 16 5 5"></path>
+        </svg>
+      </button>
+    </div>
 
-  <div class="card">
-    <div class="badge" id="station-badge">Nyt soi (XFM)</div>
-    <h1 id="track-title">Ladataan...</h1>
+    <div id="station-badge" class="badge">Now playing (XFM)</div>
+    <h1 id="track-title">Loading...</h1>
 
     <div class="controls">
-      <button id="play-btn">Toista</button>
+      <button id="play-btn" type="button">Play</button>
+      <div class="play-hint">Skip caching by holding for 1sec</div>
 
       <div class="control-group">
-        <label for="station-select">Valitse kanava:</label>
+        <label for="station-select">Select station:</label>
         <select id="station-select">
           <option value="xfm">XFM</option>
           <option value="loop">Loop</option>
@@ -114,186 +185,275 @@
           <option value="popfm">Pop FM</option>
           <option value="seafm">Sea FM</option>
           <option value="loop_edm">Loop EDM</option>
+          <option value="radio_galaxy">Radio Galaxy</option>
+          <option value="radio1">Radio 1</option>
         </select>
       </div>
 
       <div class="control-group">
-        <label for="volume-slider">Äänenvoimakkuus: <span id="volume-text">70%</span></label>
+        <label for="volume-slider">Volume: <span id="volume-text">70%</span></label>
         <div class="volume-container">
-          <input type="range" id="volume-slider" min="0" max="100" value="70">
+          <input id="volume-slider" type="range" min="0" max="100" value="70">
         </div>
       </div>
     </div>
-  </div>
+  </main>
 
   <script>
-    const faviconCache = {};
+    const splitTitle = (data) => {
+      const rawTitle = (data.title || '').trim();
+
+      if (rawTitle.includes(' - ')) {
+        const [artist, ...titleParts] = rawTitle.split(' - ');
+
+        return {
+          artist: artist.trim(),
+          title: titleParts.join(' - ').trim() || 'Track information unavailable'
+        };
+      }
+
+      return {
+        artist: '',
+        title: rawTitle || 'Track information unavailable'
+      };
+    };
+
+    const cleanText = (value) => {
+      if (value === null || value === undefined) {
+        return '';
+      }
+
+      return String(value).trim();
+    };
+
+    const splitRadioBox = (data) => ({
+      artist: cleanText(data?.iArtist),
+      title: cleanText(data?.iName || data?.title) || 'Track information unavailable'
+    });
+
+    function getRadioOneFeedEntry(data) {
+      if (Array.isArray(data)) {
+        return data[0] || {};
+      }
+
+      if (!data || typeof data !== 'object') {
+        return {};
+      }
+
+      const possibleLists = [
+        data.latestFeed,
+        data.items,
+        data.songs,
+        data.tracks,
+        data.data
+      ];
+
+      for (const list of possibleLists) {
+        if (Array.isArray(list) && list.length) {
+          return list[0];
+        }
+      }
+
+      return Object.values(data).find((item) =>
+        item && typeof item === 'object' &&
+        ('songName' in item || 'artistName' in item)
+      ) || data;
+    }
 
     const STATIONS = {
       xfm: {
         name: 'XFM',
-        logo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSSAsgwI53dMGxsBQvFF6FVSJCthQMJP6CO_s7jthpqcLmf9SqPoiD_MqsS&s=10',
+        logo: './images/xfm.png',
         streamUrl: 'https://stream1.rcast.net/73328',
-        apiUrl: 'https://xfm.ee/wp-json/xfm/v1/nowplaying?',
+        apiUrl: 'https://scraper2.onlineradiobox.com/ee.xfm?l=0',
         isHls: false,
-        parseData: (data) => {
-          const rawTitle = data.title || '';
-          if (rawTitle.includes(' - ')) {
-            const [artist, title] = rawTitle.split(' - ');
-            return { artist: artist.trim(), title: title.trim() };
-          }
-          return { artist: '', title: rawTitle.trim() || 'Kappaletietoa ei saatavilla' };
-        }
+        parseData: splitRadioBox
       },
       loop: {
         name: 'Loop',
-        logo: 'https://img.nm-ovp.nelonenmedia.fi/v1/novelist?src=%2Ffiles%2Fpromo-items%2Fsquare%2F2024%2FLoop_2560x2560.jpg&width=640&format=webp',
+        logo: './images/loop.png',
         streamUrl: 'https://aud-stream-loop.nm-elemental.nelonenmedia.fi/playlist-256000.m3u8',
         apiUrl: 'https://scraper2.onlineradiobox.com/fi.loop?l=0',
         isHls: true,
-        parseData: (data) => {
-          const rawTitle = data.title || '';
-          if (rawTitle.includes(' - ')) {
-            const [artist, title] = rawTitle.split(' - ');
-            return { artist: artist.trim(), title: title.trim() };
-          }
-          return { artist: '', title: rawTitle.trim() || 'Kappaletietoa ei saatavilla' };
-        }
+        parseData: splitRadioBox
       },
       hitmix: {
         name: 'HitMix',
-        logo: 'https://img.nm-ovp.nelonenmedia.fi/v1/longbow?src=channel/6b0afe5c-1e86-4573-aa35-3e32c77dc35e/e4dd2a14-ecb5-4bd1-af86-6ac949026147.jpg&width=360&height=360',
+        logo: './images/hitmix.png',
         streamUrl: 'https://aud-stream-hitmix.nm-elemental.nelonenmedia.fi/playlist-256000.m3u8',
         apiUrl: 'https://scraper2.onlineradiobox.com/fi.hitmix?l=0',
         isHls: true,
-        parseData: (data) => {
-          const artist = data.iArtist || '';
-          const title = data.iName || data.title || '';
-          return { artist: artist.trim(), title: title.trim() || 'Kappaletietoa ei saatavilla' };
-        }
+        parseData: splitRadioBox
       },
       popfm: {
         name: 'Pop FM',
-        logo: 'https://assets.radioplayer.org/246/246239/600/600/m9sgifkv.jpeg',
+        logo: './images/popfm.png',
         streamUrl: 'https://n14-eu.rcs.revma.com/hr92cvyzz2nwv?rj-ttl=5&rj-tok=AAABoJpCKyIAin8rbq7rpLoUEg',
         apiUrl: 'https://scraper2.onlineradiobox.com/fi.pop?l=0',
         isHls: false,
-        parseData: (data) => {
-          const artist = data.iArtist || '';
-          const title = data.iName || data.title || '';
-          return { artist: artist.trim(), title: title.trim() || 'Kappaletietoa ei saatavilla' };
-        }
+        parseData: splitRadioBox
       },
       seafm: {
         name: 'Sea FM',
-        logo: 'https://upload.wikimedia.org/wikipedia/commons/2/23/Logo-boxed-500x500.jpg?utm_source=fi.wikipedia.org&utm_campaign=index&utm_content=original',
+        logo: './images/seafm.png',
         streamUrl: 'https://s3.myradiostream.com:4976/listen.mp3?nocache=1786716495',
         apiUrl: 'https://scraper2.onlineradiobox.com/fi.sea?l=0',
         isHls: false,
-        parseData: (data) => {
-          const artist = data.iArtist || '';
-          const title = data.iName || data.title || '';
-          return { artist: artist.trim(), title: title.trim() || 'Kappaletietoa ei saatavilla' };
-        }
+        parseData: splitRadioBox
       },
       loop_edm: {
         name: 'Loop EDM',
-        logo: 'https://images.zeno.fm/Mje0DpMw6ArW-lMq2iBTT4rh7JxhY1KGe9fe3gKBcHA/rs:fill:152:152/q:75/g:ce:0:0/aHR0cHM6Ly9wcm94eS56ZW5vLmZtL2NvbnRlbnQvc3RhdGlvbnMvZTlkMTBjM2ItYzNhMC00YzlkLWEwYjItNmM2ZmQ2ZDkxZGJmL2ltYWdlLz91PTE3Njk3NTUzNTcwMDA',
+        logo: './images/loop_edm.png',
         streamUrl: 'https://ext-stream-pl10.nm-elemental.nelonenmedia.fi/HEE/fragments/index-128k.m3u8',
         apiUrl: 'https://scraper2.onlineradiobox.com/fi.loopedm?l=0',
         isHls: true,
-        parseData: (data) => {
-          const rawTitle = data.title || '';
-          if (rawTitle.includes(' - ')) {
-            const [artist, title] = rawTitle.split(' - ');
-            return { artist: artist.trim(), title: title.trim() };
-          }
-          return { artist: '', title: rawTitle.trim() || 'Kappaletietoa ei saatavilla' };
-        }
+        parseData: splitTitle
+      },
+      radio_galaxy: {
+        name: 'Radio Galaxy',
+        logo: './images/radio_galaxy.png',
+        streamUrl: 'https://solid1.streamupsolutions.com/proxy/tfcgioyq?mp=/stream',
+        apiUrl: 'https://scraper2.onlineradiobox.com/gr.galaxy99?l=0',
+        isHls: false,
+        parseData: splitRadioBox
+      },
+      radio1: {
+        name: 'Radio 1',
+        logo: './images/radio1.png',
+        streamUrl: 'https://cast2.radiohost.ovh/8000?mp=/stream/',
+        apiUrl: 'https://scraper2.onlineradiobox.com/gr.radio188?l=0',
+        fallbackApiUrl: 'https://radio1.gr/wp-content/uploads/zeta/latestFeed.json',
+        isHls: false,
+        parseData: splitRadioBox
       }
     };
 
     const stationKeys = Object.keys(STATIONS);
-    let currentStationKey = 'xfm';
-    let isPlaying = false;
-    let hls = null;
-    let metadataInterval = null;
-    let fetchController = null;
-
     const trackTitleEl = document.getElementById('track-title');
     const stationBadgeEl = document.getElementById('station-badge');
     const playBtn = document.getElementById('play-btn');
     const stationSelect = document.getElementById('station-select');
     const volumeSlider = document.getElementById('volume-slider');
     const volumeText = document.getElementById('volume-text');
+    const findTrackBtn = document.getElementById('find-track-btn');
+    const favicon = document.getElementById('dynamic-favicon');
+    const normalAudio = new Audio();
+    const loopEdmAudio = new Audio();
+    normalAudio.preload = 'auto';
+    loopEdmAudio.preload = 'auto';
+    loopEdmAudio.crossOrigin = 'anonymous';
+    let audio = normalAudio;
+    let loopEdmContext = null;
+    let loopEdmGain = null;
+    let hls = null;
+    let currentStationKey = 'xfm';
+    let isPlaying = false;
+    let wantedPlaying = false;
+    let metadataInterval = null;
+    let fetchController = null;
+    let playToken = 0;
+    let reconnectTimer = null;
+    let bufferStallTimer = null;
+    let reconnectAttempts = 0;
+    let cacheActive = false;
+    let cacheStep = 0;
 
-    const audio = new Audio();
-    audio.volume = 0.7;
+    function setupLoopEdmGain() {
+      if (loopEdmGain) {
+        return;
+      }
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+
+      if (!AudioContextClass) {
+        console.warn('Web Audio is not supported. Loop EDM gain boost is unavailable.');
+        return;
+      }
+
+      try {
+        loopEdmContext = new AudioContextClass();
+        const source = loopEdmContext.createMediaElementSource(loopEdmAudio);
+        const gain = loopEdmContext.createGain();
+        const limiter = loopEdmContext.createDynamicsCompressor();
+        gain.gain.value = Math.pow(10, 10 / 20);
+        limiter.threshold.value = -1;
+        limiter.knee.value = 0;
+        limiter.ratio.value = 20;
+        limiter.attack.value = 0.003;
+        limiter.release.value = 0.2;
+        source.connect(gain);
+        gain.connect(limiter);
+        limiter.connect(loopEdmContext.destination);
+        loopEdmGain = gain;
+      } catch (error) {
+        console.warn('Could not enable Loop EDM gain boost:', error);
+      }
+    }
+
+    function renderPlayButton() {
+      if (cacheActive) {
+        playBtn.textContent = `Caching... ${cacheStep}/5s`;
+      } else {
+        playBtn.textContent = isPlaying ? 'Stop' : 'Play';
+      }
+      playBtn.classList.toggle('playing', isPlaying && !cacheActive);
+      playBtn.classList.toggle('caching', cacheActive);
+    }
 
     function setUIPlayingState(playing) {
       isPlaying = playing;
-      if (playing) {
-        playBtn.textContent = 'Pysäytä';
-        playBtn.classList.add('playing');
-      } else {
-        playBtn.textContent = 'Toista';
-        playBtn.classList.remove('playing');
+      renderPlayButton();
+
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = playing
+          ? 'playing'
+          : wantedPlaying ? 'paused' : 'none';
       }
     }
 
-    audio.addEventListener('play', () => setUIPlayingState(true));
-    audio.addEventListener('pause', () => {
-      setUIPlayingState(false);
-      if (audio.src) {
-        audio.removeAttribute('src');
-        audio.load();
-      }
-    });
+    function setCacheStatus(second = null) {
+      cacheActive = Number.isFinite(second);
+      cacheStep = cacheActive ? Math.min(5, Math.max(1, second)) : 0;
+      renderPlayButton();
+    }
 
-    audio.addEventListener('error', (e) => {
-      if (!audio.src || audio.src === window.location.href) return;
-      
-      console.error('Audio playback error:', e);
-      stopAudio();
-    });
+    function setStationArtwork(stationKey) {
+      const station = STATIONS[stationKey];
+      favicon.href = station.logo;
 
-    function setOptimizedFavicon(stationKey, imageUrl) {
-      const link = document.getElementById('dynamic-favicon');
-      if (faviconCache[stationKey]) {
-        link.href = faviconCache[stationKey];
-        return;
+      if ('mediaSession' in navigator && 'MediaMetadata' in window) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: station.name,
+          artist: station.name,
+          album: station.name,
+          artwork: [{
+            src: new URL(station.logo, window.location.href).href,
+            sizes: '512x512',
+            type: 'image/png'
+          }]
+        });
       }
-      const img = new Image();
-      img.crossOrigin = 'Anonymous';
-      img.src = imageUrl;
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 32;
-        canvas.height = 32;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, 32, 32);
-        const dataUrl = canvas.toDataURL('image/png');
-        faviconCache[stationKey] = dataUrl;
-        link.href = dataUrl;
-      };
-      img.onerror = () => { link.href = imageUrl; };
     }
 
     function updateMetadata(stationKey, trackInfo) {
-      if (currentStationKey !== stationKey) return;
+      if (currentStationKey !== stationKey) {
+        return;
+      }
 
       const station = STATIONS[stationKey];
       const displayText = trackInfo.artist ? `${trackInfo.artist} - ${trackInfo.title}` : trackInfo.title;
-
       document.title = `${displayText} | ${station.name}`;
       trackTitleEl.textContent = displayText;
 
-      if ('mediaSession' in navigator) {
+      if ('mediaSession' in navigator && 'MediaMetadata' in window) {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: trackInfo.title,
           artist: trackInfo.artist || station.name,
           album: station.name,
-          artwork: [{ src: station.logo, sizes: '600x600', type: 'image/jpeg' }]
+          artwork: [{
+            src: new URL(station.logo, window.location.href).href,
+            sizes: '512x512',
+            type: 'image/png'
+          }]
         });
       }
     }
@@ -302,156 +462,499 @@
       if (fetchController) {
         fetchController.abort();
       }
-      fetchController = new AbortController();
-      const signal = fetchController.signal;
 
-      const targetStationKey = currentStationKey;
-      const station = STATIONS[targetStationKey];
-      let trackInfo = { artist: '', title: 'Kappaletietoa ei saatavilla' };
+      const controller = new AbortController();
+      fetchController = controller;
+      const stationKey = currentStationKey;
+      const station = STATIONS[stationKey];
 
       try {
-        if (station.fetchCustom) {
-          const data = await station.fetchCustom(signal);
-          if (data && currentStationKey === targetStationKey) {
-            trackInfo = station.parseData(data);
-          }
-        } else if (station.apiUrl) {
-          const response = await fetch(station.apiUrl, { signal });
-          if (response.ok) {
-            const data = await response.json();
-            if (data && currentStationKey === targetStationKey) {
-              trackInfo = station.parseData(data);
+        const response = await fetch(station.apiUrl, {
+          signal: controller.signal,
+          cache: 'no-store'
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+        let trackInfo = station.parseData(data);
+        const missingTitle = !trackInfo.title || trackInfo.title === 'Track information unavailable';
+        const missingArtist = !trackInfo.artist;
+
+        if (station.fallbackApiUrl && (missingTitle || missingArtist)) {
+          try {
+            const fallbackResponse = await fetch(station.fallbackApiUrl, {
+              signal: controller.signal,
+              cache: 'no-store'
+            });
+
+            if (fallbackResponse.ok) {
+              const fallbackData = await fallbackResponse.json();
+              const feedEntry = getRadioOneFeedEntry(fallbackData);
+              const fallbackTrack = {
+                title: cleanText(feedEntry.songName),
+                artist: cleanText(feedEntry.artistName)
+              };
+
+              trackInfo = {
+                title: missingTitle ? fallbackTrack.title || 'Track information unavailable' : trackInfo.title,
+                artist: missingArtist ? fallbackTrack.artist : trackInfo.artist
+              };
+            }
+          } catch (fallbackError) {
+            if (fallbackError.name !== 'AbortError') {
+              console.warn('Radio 1 fallback track request failed:', fallbackError);
             }
           }
         }
-      } catch (err) {
-        if (err.name === 'AbortError') {
-          return;
-        }
-        console.error(`Metadata haku epäonnistui kanavalle ${station.name}:`, err);
-      }
 
-      if (currentStationKey === targetStationKey) {
-        updateMetadata(targetStationKey, trackInfo);
+        if (currentStationKey === stationKey) {
+          updateMetadata(stationKey, trackInfo);
+        }
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          console.warn(`Track information request failed (${station.name}):`, error);
+        }
+      } finally {
+        if (fetchController === controller) {
+          fetchController = null;
+        }
       }
     }
 
     function startMetadataInterval() {
-      if (metadataInterval) clearInterval(metadataInterval);
-      
-      const station = STATIONS[currentStationKey];
-      setOptimizedFavicon(currentStationKey, station.logo);
-      
+      if (metadataInterval) {
+        clearInterval(metadataInterval);
+      }
+
+      setStationArtwork(currentStationKey);
       fetchNowPlaying();
       metadataInterval = setInterval(fetchNowPlaying, 30000);
     }
 
-    async function playAudio() {
-      const station = STATIONS[currentStationKey];
-      
-      stopAudio();
+    function clearReconnect() {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
 
-      if (station.isHls) {
-        if (Hls.isSupported()) {
-          if (hls) hls.destroy();
-          hls = new Hls();
-          hls.loadSource(station.streamUrl);
-          hls.attachMedia(audio);
-          hls.on(Hls.Events.MANIFEST_PARSED, () => {
-            audio.play().catch(e => {
-              console.error("HLS Playback failed:", e);
-              setUIPlayingState(false);
-            });
-          });
-        } else if (audio.canPlayType('application/vnd.apple.mpegurl')) {
-          audio.src = station.streamUrl;
-          try {
-            await audio.play();
-          } catch (e) {
-            console.error("Native HLS Playback failed:", e);
-            setUIPlayingState(false);
-          }
-        } else {
-            alert("Selaimesi ei tue HLS-toistoa.");
-        }
-      } else {
-        audio.src = station.streamUrl;
-        try {
-          await audio.play();
-        } catch (e) {
-          console.error("Direct Playback failed:", e);
-          setUIPlayingState(false);
-        }
+      if (bufferStallTimer) {
+        clearTimeout(bufferStallTimer);
+        bufferStallTimer = null;
       }
     }
 
-    function stopAudio() {
-      audio.pause();
+    function destroyStream() {
       if (hls) {
+        try {
+          hls.stopLoad();
+        } catch (error) {
+          console.warn('Could not stop the HLS loader:', error);
+        }
+
         hls.destroy();
         hls = null;
       }
+
+      audio.pause();
       audio.removeAttribute('src');
       audio.load();
+    }
+
+    function stopAudio() {
+      wantedPlaying = false;
+      playToken++;
+      clearReconnect();
+      setCacheStatus(null);
+      destroyStream();
       setUIPlayingState(false);
     }
 
-    function switchStation(newKey) {
-      const wasPlaying = isPlaying;
-      stopAudio();
-
-      if (fetchController) {
-        fetchController.abort();
-        fetchController = null;
+    function waitForStartupBuffer(token, skipBuffer) {
+      if (skipBuffer) {
+        setCacheStatus(null);
+        return Promise.resolve();
       }
 
-      currentStationKey = newKey;
-      stationSelect.value = currentStationKey;
-      const station = STATIONS[currentStationKey];
-      
-      stationBadgeEl.textContent = `Nyt soi (${station.name})`;
-      trackTitleEl.textContent = 'Ladataan...';
-      
-      startMetadataInterval();
+      const startedAt = performance.now();
+      setCacheStatus(1);
 
-      if (wasPlaying) {
-        playAudio();
+      return new Promise((resolve) => {
+        function updateCountdown() {
+          if (token !== playToken || !wantedPlaying) {
+            if (token === playToken) {
+              setCacheStatus(null);
+            }
+
+            resolve();
+            return;
+          }
+
+          const elapsed = performance.now() - startedAt;
+          const nextStep = Math.min(5, Math.floor(elapsed / 1000) + 1);
+
+          if (nextStep !== cacheStep) {
+            setCacheStatus(nextStep);
+          }
+
+          if (elapsed >= 5000) {
+            resolve();
+            return;
+          }
+
+          const timeToNextSecond = 1000 - (elapsed % 1000);
+          const timeRemaining = 5000 - elapsed;
+          setTimeout(updateCountdown, Math.min(timeToNextSecond, timeRemaining));
+        }
+
+        setTimeout(updateCountdown, 1000);
+      });
+    }
+
+    function scheduleReconnect(delay = null) {
+      if (!wantedPlaying || reconnectTimer) {
+        return;
+      }
+
+      const wait = delay ?? Math.min(30000, 900 * Math.pow(2, reconnectAttempts));
+      reconnectAttempts++;
+
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+
+        if (wantedPlaying) {
+          playAudio(true, true);
+        }
+      }, wait);
+    }
+
+    async function loadStream(station, token) {
+      if (station.isHls && window.Hls && Hls.isSupported()) {
+        const activeHls = new Hls({
+          maxBufferLength: 5.5,
+          maxMaxBufferLength: 8,
+          backBufferLength: 0,
+          liveSyncDurationCount: 3,
+          maxBufferHole: 0.5,
+          enableWorker: true
+        });
+
+        hls = activeHls;
+
+        activeHls.on(Hls.Events.ERROR, (_, data) => {
+          if (data.fatal && token === playToken) {
+            scheduleReconnect(500);
+          }
+        });
+
+        await new Promise((resolve, reject) => {
+          let settled = false;
+
+          const finish = (error = null) => {
+            if (settled) {
+              return;
+            }
+
+            settled = true;
+            clearTimeout(timeoutId);
+            activeHls.off(Hls.Events.MANIFEST_PARSED, onManifestParsed);
+            activeHls.off(Hls.Events.ERROR, onHlsError);
+
+            if (error) {
+              reject(error);
+            } else {
+              resolve();
+            }
+          };
+
+          const onManifestParsed = () => finish();
+          const onHlsError = (_, data) => {
+            if (data.fatal) {
+              finish(new Error(data.details || 'HLS playback error'));
+            }
+          };
+
+          const timeoutId = setTimeout(() => {
+            finish(new Error('HLS connection timed out'));
+          }, 15000);
+
+          activeHls.on(Hls.Events.MANIFEST_PARSED, onManifestParsed);
+          activeHls.on(Hls.Events.ERROR, onHlsError);
+          activeHls.loadSource(station.streamUrl);
+          activeHls.attachMedia(audio);
+        });
+
+        return;
+      }
+
+      if (station.isHls && audio.canPlayType('application/vnd.apple.mpegurl')) {
+        audio.src = station.streamUrl;
+        audio.load();
+        return;
+      }
+
+      if (station.isHls) {
+        throw new Error('This browser does not support HLS playback');
+      }
+
+      audio.src = station.streamUrl;
+      audio.load();
+    }
+
+    async function playAudio(skipBuffer = false, recovering = false) {
+      wantedPlaying = true;
+      clearReconnect();
+
+      const token = ++playToken;
+      const station = STATIONS[currentStationKey];
+
+      if (!recovering) {
+        reconnectAttempts = 0;
+      }
+
+      if (audio === loopEdmAudio) {
+        setupLoopEdmGain();
+
+        if (loopEdmContext && loopEdmContext.state === 'suspended') {
+          loopEdmContext.resume().catch((error) => {
+            console.warn('Could not resume the audio context:', error);
+          });
+        }
+      }
+
+      destroyStream();
+
+      const cachePromise = waitForStartupBuffer(token, skipBuffer);
+
+      try {
+        await loadStream(station, token);
+        await cachePromise;
+
+        if (token !== playToken || !wantedPlaying) {
+          return;
+        }
+
+        await audio.play();
+        setCacheStatus(null);
+        setUIPlayingState(true);
+      } catch (error) {
+        if (token !== playToken) {
+          return;
+        }
+
+        playToken++;
+        setCacheStatus(null);
+        console.warn('Playback startup failed:', error);
+        setUIPlayingState(false);
+
+        if (error.name === 'NotAllowedError') {
+          wantedPlaying = false;
+          return;
+        }
+
+        scheduleReconnect();
       }
     }
 
+    function switchStation(stationKey) {
+      if (!STATIONS[stationKey]) {
+        return;
+      }
+
+      const resumePlayback = wantedPlaying;
+
+      stopAudio();
+      currentStationKey = stationKey;
+      stationSelect.value = stationKey;
+      audio = stationKey === 'loop_edm' ? loopEdmAudio : normalAudio;
+      audio.volume = Number(volumeSlider.value) / 100;
+
+      stationBadgeEl.textContent = `Now playing (${STATIONS[stationKey].name})`;
+      trackTitleEl.textContent = 'Loading...';
+
+      startMetadataInterval();
+
+      if (resumePlayback) {
+        playAudio(false);
+      }
+    }
+
+    function handleNetworkChange() {
+      if (wantedPlaying && navigator.onLine) {
+        scheduleReconnect(700);
+      }
+    }
+
+    function addAudioEvents(element) {
+      element.addEventListener('playing', () => {
+        if (element !== audio) {
+          return;
+        }
+
+        clearReconnect();
+        reconnectAttempts = 0;
+        setUIPlayingState(true);
+      });
+
+      element.addEventListener('pause', () => {
+        if (element === audio && !wantedPlaying) {
+          setUIPlayingState(false);
+        }
+      });
+
+      element.addEventListener('error', () => {
+        if (element === audio && wantedPlaying) {
+          scheduleReconnect(500);
+        }
+      });
+
+      element.addEventListener('ended', () => {
+        if (element === audio && wantedPlaying) {
+          scheduleReconnect(500);
+        }
+      });
+
+      element.addEventListener('waiting', () => {
+        if (element === audio && wantedPlaying && !bufferStallTimer) {
+          bufferStallTimer = setTimeout(() => {
+            bufferStallTimer = null;
+            scheduleReconnect(500);
+          }, 15000);
+        }
+      });
+
+      element.addEventListener('stalled', () => {
+        if (element === audio && wantedPlaying && !bufferStallTimer) {
+          bufferStallTimer = setTimeout(() => {
+            bufferStallTimer = null;
+            scheduleReconnect(500);
+          }, 15000);
+        }
+      });
+
+      element.addEventListener('canplay', () => {
+        if (element === audio && bufferStallTimer) {
+          clearTimeout(bufferStallTimer);
+          bufferStallTimer = null;
+        }
+      });
+    }
+
+    addAudioEvents(normalAudio);
+    addAudioEvents(loopEdmAudio);
+
     playBtn.addEventListener('click', () => {
-      if (isPlaying) {
+      if (suppressPlayClick) {
+        suppressPlayClick = false;
+        return;
+      }
+
+      if (wantedPlaying) {
         stopAudio();
       } else {
-        playAudio();
+        playAudio(false);
       }
     });
 
-    stationSelect.addEventListener('change', (e) => {
-      switchStation(e.target.value);
+    let pressStartedAt = 0;
+    let suppressPlayClick = false;
+
+    playBtn.addEventListener('pointerdown', (event) => {
+      pressStartedAt = Date.now();
+      suppressPlayClick = false;
+
+      try {
+        playBtn.setPointerCapture(event.pointerId);
+      } catch (error) {
+        console.warn('Could not capture the play button pointer:', error);
+      }
     });
 
-    volumeSlider.addEventListener('input', (e) => {
-      const val = e.target.value;
-      audio.volume = val / 100;
-      volumeText.textContent = `${val}%`;
+    playBtn.addEventListener('pointerup', () => {
+      if (!pressStartedAt) {
+        return;
+      }
+
+      const pressDuration = Date.now() - pressStartedAt;
+      pressStartedAt = 0;
+
+      if (pressDuration >= 1000 && !wantedPlaying) {
+        suppressPlayClick = true;
+        playAudio(true);
+      }
+    });
+
+    playBtn.addEventListener('pointercancel', () => {
+      pressStartedAt = 0;
+    });
+
+    findTrackBtn.addEventListener('click', async () => {
+      findTrackBtn.disabled = true;
+
+      try {
+        await fetchNowPlaying();
+      } finally {
+        findTrackBtn.disabled = false;
+      }
+    });
+
+    stationSelect.addEventListener('change', (event) => {
+      switchStation(event.target.value);
+    });
+
+    volumeSlider.addEventListener('input', (event) => {
+      const volume = Number(event.target.value) / 100;
+
+      normalAudio.volume = volume;
+      loopEdmAudio.volume = volume;
+      volumeText.textContent = `${event.target.value}%`;
+    });
+
+    window.addEventListener('online', handleNetworkChange);
+    window.addEventListener('offline', () => {
+      if (hls) {
+        hls.stopLoad();
+      }
+    });
+
+    if (navigator.connection && navigator.connection.addEventListener) {
+      navigator.connection.addEventListener('change', handleNetworkChange);
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && wantedPlaying && (audio.paused || audio.error)) {
+        scheduleReconnect(500);
+      }
     });
 
     startMetadataInterval();
 
     if ('mediaSession' in navigator) {
-      navigator.mediaSession.setActionHandler('play', () => playAudio());
-      navigator.mediaSession.setActionHandler('pause', () => stopAudio());
-      navigator.mediaSession.setActionHandler('nexttrack', () => {
-        const currentIndex = stationKeys.indexOf(currentStationKey);
-        const nextIndex = (currentIndex + 1) % stationKeys.length;
-        switchStation(stationKeys[nextIndex]);
-      });
-      navigator.mediaSession.setActionHandler('previoustrack', () => {
-        const currentIndex = stationKeys.indexOf(currentStationKey);
-        const prevIndex = (currentIndex - 1 + stationKeys.length) % stationKeys.length;
-        switchStation(stationKeys[prevIndex]);
-      });
+      const mediaHandlers = {
+        play: () => playAudio(false),
+        pause: stopAudio,
+        stop: stopAudio,
+        nexttrack: () => {
+	  const currentIndex = stationKeys.indexOf(currentStationKey);
+          const nextIndex = (currentIndex + 1) % stationKeys.length;
+          switchStation(stationKeys[nextIndex]);
+	},
+        previoustrack: () => {
+          const currentIndex = stationKeys.indexOf(currentStationKey);
+          const previousIndex = (currentIndex - 1 + stationKeys.length) % stationKeys.length;
+          switchStation(stationKeys[previousIndex]);
+        }
+      };
+
+      for (const [action, handler] of Object.entries(mediaHandlers)) {
+        try {
+          navigator.mediaSession.setActionHandler(action, handler);
+        } catch (error) {
+          console.warn(`Media action is not supported: ${action}`, error);
+        }
+      }
     }
   </script>
 </body>
