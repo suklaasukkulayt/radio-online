@@ -200,74 +200,66 @@
   </main>
 
   <script>
+    const UNAVAILABLE = 'Track information unavailable';
+    const NORMAL_DELAY = 60000;
+    const PROMO_DELAY = 30000;
+    const STUCK_DELAY = 20000;
+    const STUCK_AFTER = 3 * 60000 - 5000; // 5 s pelivara hakujen viiveille
+    const BROKEN_API_DELAY = 10 * 60000;
+    const REQUEST_TIMEOUT = 8000;
+    const NETWORK_RETRY_DELAYS = [1000, 3000, 5000, 10000, 15000];
+
+    const cleanText = (value) => value === null || value === undefined ? '' : String(value).trim();
+
     const splitTitle = (data) => {
-      const rawTitle = (data.title || '').trim();
+      const rawTitle = cleanText(data?.title);
 
       if (rawTitle.includes(' - ')) {
         const [artist, ...titleParts] = rawTitle.split(' - ');
-
-        return {
-          artist: artist.trim(),
-          title: titleParts.join(' - ').trim() || 'Track information unavailable'
-        };
+        return { artist: artist.trim(), title: titleParts.join(' - ').trim() || UNAVAILABLE };
       }
 
-      return {
-        artist: '',
-        title: rawTitle || 'Track information unavailable'
-      };
+      return { artist: '', title: rawTitle || UNAVAILABLE };
     };
 
-    const cleanText = (value) => {
-      if (value === null || value === undefined) {
-        return '';
+    // Ensisijaisesti iArtist + iName, muuten title-kentän pilkkominen
+    const splitRadioBox = (data) => {
+      const artist = cleanText(data?.iArtist);
+      const title = cleanText(data?.iName);
+
+      if (artist && title) {
+        return { artist, title };
       }
 
-      return String(value).trim();
+      if (cleanText(data?.title)) {
+        return splitTitle(data);
+      }
+
+      return { artist, title: title || UNAVAILABLE };
     };
 
-    const splitRadioBox = (data) => ({
-      artist: cleanText(data?.iArtist),
-      title: cleanText(data?.iName || data?.title) || 'Track information unavailable'
-    });
+    // XFM:n oma API: artist + title, sitten raw. null = käytä backupia
+    const parseXfm = (data) => {
+      const artist = cleanText(data?.artist);
+      const title = cleanText(data?.title);
 
-    function getRadioOneFeedEntry(data) {
-      if (Array.isArray(data)) {
-        return data[0] || {};
+      if (artist && title) {
+        return { artist, title };
       }
 
-      if (!data || typeof data !== 'object') {
-        return {};
-      }
-
-      const possibleLists = [
-        data.latestFeed,
-        data.items,
-        data.songs,
-        data.tracks,
-        data.data
-      ];
-
-      for (const list of possibleLists) {
-        if (Array.isArray(list) && list.length) {
-          return list[0];
-        }
-      }
-
-      return Object.values(data).find((item) =>
-        item && typeof item === 'object' &&
-        ('songName' in item || 'artistName' in item)
-      ) || data;
-    }
+      const raw = cleanText(data?.raw);
+      return raw ? splitTitle({ title: raw }) : null;
+    };
 
     const STATIONS = {
       xfm: {
         name: 'XFM',
         logo: './images/xfm.png',
         streamUrl: 'https://stream1.rcast.net/73328',
-        apiUrl: 'https://scraper2.onlineradiobox.com/ee.xfm?l=0',
+        apiUrl: 'https://xfm.ee/wp-json/xfm-teema/v1/nowplaying',
+        backupApiUrl: 'https://scraper2.onlineradiobox.com/ee.xfm?l=0',
         isHls: false,
-        parseData: splitRadioBox
+        parseData: parseXfm
       },
       loop: {
         name: 'Loop',
@@ -307,7 +299,7 @@
         streamUrl: 'https://ext-stream-pl10.nm-elemental.nelonenmedia.fi/HEE/fragments/index-128k.m3u8',
         apiUrl: 'https://scraper2.onlineradiobox.com/fi.loopedm?l=0',
         isHls: true,
-        parseData: splitTitle
+        parseData: splitRadioBox
       },
       radio_galaxy: {
         name: 'Radio Galaxy',
@@ -322,7 +314,6 @@
         logo: './images/radio1.png',
         streamUrl: 'https://cast2.radiohost.ovh/8000?mp=/stream/',
         apiUrl: 'https://scraper2.onlineradiobox.com/gr.radio188?l=0',
-        fallbackApiUrl: 'https://radio1.gr/wp-content/uploads/zeta/latestFeed.json',
         isHls: false,
         parseData: splitRadioBox
       }
@@ -349,7 +340,10 @@
     let currentStationKey = 'xfm';
     let isPlaying = false;
     let wantedPlaying = false;
-    let metadataInterval = null;
+    let metadataTimer = null;
+    let networkRetries = 0;
+    let lastTrackText = '';
+    let lastTrackChangedAt = 0;
     let fetchController = null;
     let playToken = 0;
     let reconnectTimer = null;
@@ -458,7 +452,70 @@
       }
     }
 
+    async function fetchJson(url, signal) {
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      const timeoutId = setTimeout(abort, REQUEST_TIMEOUT);
+      signal.addEventListener('abort', abort, { once: true });
+
+      try {
+        const response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        return await response.json();
+      } finally {
+        clearTimeout(timeoutId);
+        signal.removeEventListener('abort', abort);
+      }
+    }
+
+    async function getTrackInfo(station, signal) {
+      if (!station.backupApiUrl) {
+        return station.parseData(await fetchJson(station.apiUrl, signal));
+      }
+
+      try {
+        const trackInfo = station.parseData(await fetchJson(station.apiUrl, signal));
+
+        if (trackInfo) {
+          return trackInfo;
+        }
+      } catch (error) {
+        if (signal.aborted) {
+          throw error;
+        }
+
+        console.warn(`Primary track API failed (${station.name}), using backup:`, error);
+      }
+
+      return splitRadioBox(await fetchJson(station.backupApiUrl, signal));
+    }
+
+    function getNextDelay(station, trackInfo) {
+      if (!trackInfo.artist && trackInfo.title === UNAVAILABLE) {
+        return BROKEN_API_DELAY;
+      }
+
+      const trackText = `${trackInfo.artist} - ${trackInfo.title}`;
+
+      if (trackText !== lastTrackText) {
+        lastTrackText = trackText;
+        lastTrackChangedAt = Date.now();
+      } else if (Date.now() - lastTrackChangedAt >= STUCK_AFTER) {
+        return STUCK_DELAY;
+      }
+
+      // Jingle/mainos, esim. "XFM - HITS DIFFERENTLY"
+      const isPromo = trackInfo.artist.toLowerCase() === station.name.toLowerCase();
+      return isPromo ? PROMO_DELAY : NORMAL_DELAY;
+    }
+
     async function fetchNowPlaying() {
+      clearTimeout(metadataTimer);
+
       if (fetchController) {
         fetchController.abort();
       }
@@ -467,71 +524,49 @@
       fetchController = controller;
       const stationKey = currentStationKey;
       const station = STATIONS[stationKey];
+      let nextDelay = NORMAL_DELAY;
 
       try {
-        const response = await fetch(station.apiUrl, {
-          signal: controller.signal,
-          cache: 'no-store'
-        });
+        const trackInfo = await getTrackInfo(station, controller.signal);
 
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+        if (controller.signal.aborted) {
+          return;
         }
 
-        const data = await response.json();
-        let trackInfo = station.parseData(data);
-        const missingTitle = !trackInfo.title || trackInfo.title === 'Track information unavailable';
-        const missingArtist = !trackInfo.artist;
-
-        if (station.fallbackApiUrl && (missingTitle || missingArtist)) {
-          try {
-            const fallbackResponse = await fetch(station.fallbackApiUrl, {
-              signal: controller.signal,
-              cache: 'no-store'
-            });
-
-            if (fallbackResponse.ok) {
-              const fallbackData = await fallbackResponse.json();
-              const feedEntry = getRadioOneFeedEntry(fallbackData);
-              const fallbackTrack = {
-                title: cleanText(feedEntry.songName),
-                artist: cleanText(feedEntry.artistName)
-              };
-
-              trackInfo = {
-                title: missingTitle ? fallbackTrack.title || 'Track information unavailable' : trackInfo.title,
-                artist: missingArtist ? fallbackTrack.artist : trackInfo.artist
-              };
-            }
-          } catch (fallbackError) {
-            if (fallbackError.name !== 'AbortError') {
-              console.warn('Radio 1 fallback track request failed:', fallbackError);
-            }
-          }
-        }
-
-        if (currentStationKey === stationKey) {
-          updateMetadata(stationKey, trackInfo);
-        }
+        networkRetries = 0;
+        updateMetadata(stationKey, trackInfo);
+        nextDelay = getNextDelay(station, trackInfo);
       } catch (error) {
-        if (error.name !== 'AbortError') {
-          console.warn(`Track information request failed (${station.name}):`, error);
+        if (controller.signal.aborted) {
+          return;
         }
-      } finally {
-        if (fetchController === controller) {
-          fetchController = null;
+
+        console.warn(`Track information request failed (${station.name}):`, error);
+
+        // TypeError = yhteysvirhe (tai CORS), AbortError = aikakatkaisu
+        const isNetworkError = error.name === 'TypeError' || error.name === 'AbortError';
+
+        if (isNetworkError && (!navigator.onLine || networkRetries < NETWORK_RETRY_DELAYS.length)) {
+          nextDelay = NETWORK_RETRY_DELAYS[Math.min(networkRetries, NETWORK_RETRY_DELAYS.length - 1)];
+          networkRetries++;
+        } else {
+          updateMetadata(stationKey, { artist: '', title: UNAVAILABLE });
+          nextDelay = BROKEN_API_DELAY;
         }
+      }
+
+      // Vain uusin haku saa ajastaa seuraavan
+      if (fetchController === controller) {
+        fetchController = null;
+        metadataTimer = setTimeout(fetchNowPlaying, nextDelay);
       }
     }
 
-    function startMetadataInterval() {
-      if (metadataInterval) {
-        clearInterval(metadataInterval);
-      }
-
+    function startMetadataUpdates() {
+      networkRetries = 0;
+      lastTrackText = '';
       setStationArtwork(currentStationKey);
       fetchNowPlaying();
-      metadataInterval = setInterval(fetchNowPlaying, 30000);
     }
 
     function clearReconnect() {
@@ -774,7 +809,7 @@
       stationBadgeEl.textContent = `Now playing (${STATIONS[stationKey].name})`;
       trackTitleEl.textContent = 'Loading...';
 
-      startMetadataInterval();
+      startMetadataUpdates();
 
       if (resumePlayback) {
         playAudio(false);
@@ -782,7 +817,17 @@
     }
 
     function handleNetworkChange() {
-      if (wantedPlaying && navigator.onLine) {
+      if (!navigator.onLine) {
+        return;
+      }
+
+      networkRetries = 0;
+      fetchNowPlaying();
+
+      if (wantedPlaying) {
+        // Peruuta mahdollinen pitkä backoff-ajastin, jotta yritys tapahtuu heti
+        clearReconnect();
+        reconnectAttempts = 0;
         scheduleReconnect(700);
       }
     }
@@ -796,6 +841,12 @@
         clearReconnect();
         reconnectAttempts = 0;
         setUIPlayingState(true);
+
+        // Ääni palasi katkon jälkeen: hae kappaletiedot heti
+        if (networkRetries > 0) {
+          networkRetries = 0;
+          fetchNowPlaying();
+        }
       });
 
       element.addEventListener('pause', () => {
@@ -929,7 +980,7 @@
       }
     });
 
-    startMetadataInterval();
+    startMetadataUpdates();
 
     if ('mediaSession' in navigator) {
       const mediaHandlers = {
