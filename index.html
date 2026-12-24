@@ -6,6 +6,7 @@
   <title>Online Radio</title>
   <link id="dynamic-favicon" rel="icon" href="./images/xfm.png">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+  <script src="./shazam.js"></script>
   <style>
     * {
       box-sizing: border-box;
@@ -35,6 +36,7 @@
     .player-topbar {
       display: flex;
       justify-content: flex-end;
+      gap: .5rem;
       margin: -.35rem -.35rem .35rem;
     }
 
@@ -58,6 +60,14 @@
     .icon-btn:disabled {
       opacity: .55;
       cursor: wait;
+    }
+
+    .icon-btn.listening {
+      animation: pulse 1s infinite alternate;
+    }
+
+    @keyframes pulse {
+      to { background: #ff4757; }
     }
 
     .badge {
@@ -161,6 +171,11 @@
 <body>
   <main class="card">
     <div class="player-topbar">
+      <button id="identify-btn" class="icon-btn" type="button" aria-label="Identify track" title="Identify track">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"></path>
+        </svg>
+      </button>
       <button id="find-track-btn" class="icon-btn" type="button" aria-label="Search track" title="Search track">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <circle cx="10.8" cy="10.8" r="6.8"></circle>
@@ -204,9 +219,11 @@
     const NORMAL_DELAY = 60000;
     const PROMO_DELAY = 30000;
     const STUCK_DELAY = 20000;
-    const STUCK_AFTER = 3 * 60000 - 5000; // 5 s pelivara hakujen viiveille
+    const STUCK_AFTER = 3 * 60000 - 5000;
     const BROKEN_API_DELAY = 10 * 60000;
     const REQUEST_TIMEOUT = 8000;
+    const RECOGNIZE_URL = 'https://radio-api.suklaasukkulayt.workers.dev/';
+    const IDENTIFIED_DURATION = 120000;
     const NETWORK_RETRY_DELAYS = [1000, 3000, 5000, 10000, 15000];
 
     const cleanText = (value) => value === null || value === undefined ? '' : String(value).trim();
@@ -222,7 +239,6 @@
       return { artist: '', title: rawTitle || UNAVAILABLE };
     };
 
-    // Ensisijaisesti iArtist + iName, muuten title-kentän pilkkominen
     const splitRadioBox = (data) => {
       const artist = cleanText(data?.iArtist);
       const title = cleanText(data?.iName);
@@ -238,7 +254,6 @@
       return { artist, title: title || UNAVAILABLE };
     };
 
-    // XFM:n oma API: artist + title, sitten raw. null = käytä backupia
     const parseXfm = (data) => {
       const artist = cleanText(data?.artist);
       const title = cleanText(data?.title);
@@ -250,6 +265,8 @@
       const raw = cleanText(data?.raw);
       return raw ? splitTitle({ title: raw }) : null;
     };
+
+    const parsePrimaryRadioBox = (data) => [data?.iArtist, data?.iName, data?.title].some(cleanText) ? splitRadioBox(data) : null;
 
     const STATIONS = {
       xfm: {
@@ -306,16 +323,18 @@
         logo: './images/radio_galaxy.png',
         streamUrl: 'https://solid1.streamupsolutions.com/proxy/tfcgioyq?mp=/stream',
         apiUrl: 'https://scraper2.onlineradiobox.com/gr.galaxy99?l=0',
+        backupApiUrl: 'https://scraper2.onlineradiobox.com/gr.galaxy?l=0',
         isHls: false,
-        parseData: splitRadioBox
+        parseData: parsePrimaryRadioBox
       },
       radio1: {
         name: 'Radio 1',
         logo: './images/radio1.png',
         streamUrl: 'https://cast2.radiohost.ovh/8000?mp=/stream/',
         apiUrl: 'https://scraper2.onlineradiobox.com/gr.radio188?l=0',
+        backupApiUrl: 'https://scraper2.onlineradiobox.com/gr.radio1?l=0',
         isHls: false,
-        parseData: splitRadioBox
+        parseData: parsePrimaryRadioBox
       }
     };
 
@@ -327,6 +346,7 @@
     const volumeSlider = document.getElementById('volume-slider');
     const volumeText = document.getElementById('volume-text');
     const findTrackBtn = document.getElementById('find-track-btn');
+    const identifyBtn = document.getElementById('identify-btn');
     const favicon = document.getElementById('dynamic-favicon');
     const normalAudio = new Audio();
     const loopEdmAudio = new Audio();
@@ -345,6 +365,9 @@
     let lastTrackText = '';
     let lastTrackChangedAt = 0;
     let fetchController = null;
+    let stationInfo = null;
+    let overrideTimer = null;
+    let identifyController = null;
     let playToken = 0;
     let reconnectTimer = null;
     let bufferStallTimer = null;
@@ -398,9 +421,7 @@
       renderPlayButton();
 
       if ('mediaSession' in navigator) {
-        navigator.mediaSession.playbackState = playing
-          ? 'playing'
-          : wantedPlaying ? 'paused' : 'none';
+        navigator.mediaSession.playbackState = playing ? 'playing' : wantedPlaying ? 'paused' : 'none';
       }
     }
 
@@ -433,14 +454,23 @@
         return;
       }
 
-      const station = STATIONS[stationKey];
-      const displayText = trackInfo.artist ? `${trackInfo.artist} - ${trackInfo.title}` : trackInfo.title;
+      stationInfo = trackInfo;
+
+      if (!overrideTimer) {
+        showTrack(trackInfo);
+      }
+    }
+
+    function showTrack(trackInfo, source = '') {
+      const station = STATIONS[currentStationKey];
+      const suffix = source ? ` (${source})` : '';
+      const displayText = `${trackInfo.artist ? `${trackInfo.artist} - ` : ''}${trackInfo.title}${suffix}`;
       document.title = `${displayText} | ${station.name}`;
       trackTitleEl.textContent = displayText;
 
       if ('mediaSession' in navigator && 'MediaMetadata' in window) {
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: trackInfo.title,
+          title: `${trackInfo.title}${suffix}`,
           artist: trackInfo.artist || station.name,
           album: station.name,
           artwork: [{
@@ -450,6 +480,123 @@
           }]
         });
       }
+    }
+
+    function clearOverride() {
+      clearTimeout(overrideTimer);
+      overrideTimer = null;
+    }
+
+    function endOverride() {
+      clearOverride();
+
+      if (stationInfo) {
+        showTrack(stationInfo);
+      } else {
+        trackTitleEl.textContent = 'Loading...';
+        fetchNowPlaying();
+      }
+    }
+
+    function showMessage(text) {
+      clearOverride();
+      trackTitleEl.textContent = text;
+      overrideTimer = setTimeout(endOverride, 4000);
+    }
+
+    function tsToAudio(buffer) {
+      const bytes = new Uint8Array(buffer);
+
+      if (bytes[0] !== 0x47 || bytes[188] !== 0x47) {
+        return buffer;
+      }
+
+      const parts = [];
+      let audioPid = null;
+
+      for (let start = 0; start + 188 <= bytes.length; start += 188) {
+        const pid = ((bytes[start + 1] & 0x1f) << 8) | bytes[start + 2];
+        const flags = bytes[start + 3];
+        let offset = start + 4 + (flags & 0x20 ? 1 + bytes[start + 4] : 0);
+
+        if (bytes[start] !== 0x47 || !(flags & 0x10)) {
+          continue;
+        }
+
+        if (bytes[start + 1] & 0x40 && bytes[offset] === 0 && bytes[offset + 1] === 0 && bytes[offset + 2] === 1 && (bytes[offset + 3] & 0xe0) === 0xc0) {
+          audioPid = pid;
+          offset += 9 + bytes[offset + 8];
+        }
+
+        if (pid === audioPid) {
+          parts.push(bytes.subarray(offset, start + 188));
+        }
+      }
+
+      const audioBytes = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+      parts.reduce((position, part) => (audioBytes.set(part, position), position + part.length), 0);
+      return audioBytes.buffer;
+    }
+
+    async function decodeSamples(buffer) {
+      const decoded = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(tsToAudio(buffer));
+      const channels = Array.from({ length: decoded.numberOfChannels }, (_, index) => decoded.getChannelData(index));
+      return Array.from({ length: Math.min(decoded.length, 12 * 16000) }, (_, i) => Math.round(Math.max(-1, Math.min(1, channels.reduce((sum, channel) => sum + channel[i], 0) / channels.length)) * 32767));
+    }
+
+    async function identifyTrack() {
+      const controller = new AbortController();
+      const stationKey = currentStationKey;
+      const timeoutId = setTimeout(() => controller.abort(), 35000);
+      identifyController = controller;
+      identifyBtn.disabled = true;
+      identifyBtn.classList.add('listening');
+
+      try {
+        const audioResponse = await fetch(`${RECOGNIZE_URL}?url=${encodeURIComponent(STATIONS[stationKey].streamUrl)}`, { signal: controller.signal, cache: 'no-store' });
+
+        if (!audioResponse.ok) {
+          throw new Error(`Audio HTTP ${audioResponse.status}`);
+        }
+
+        const samples = await decodeSamples(await audioResponse.arrayBuffer());
+        const response = await fetch(RECOGNIZE_URL, { method: 'POST', body: JSON.stringify(makeShazamSignature(samples)), signal: controller.signal });
+        const data = await response.json();
+
+        if (identifyController !== controller) {
+          return;
+        }
+
+        if (!response.ok) {
+          throw new Error(data.error || `HTTP ${response.status}`);
+        }
+
+        if (!data.title) {
+          showMessage('Track not recognized');
+          return;
+        }
+
+        clearOverride();
+        showTrack({ artist: data.artist, title: data.title }, data.provider);
+        overrideTimer = setTimeout(endOverride, IDENTIFIED_DURATION);
+      } catch (error) {
+        if (identifyController === controller) {
+          console.warn('Track identification failed:', error);
+          showMessage('Identification failed');
+        }
+      } finally {
+        clearTimeout(timeoutId);
+
+        if (identifyController === controller) {
+          resetIdentifyButton();
+        }
+      }
+    }
+
+    function resetIdentifyButton() {
+      identifyController = null;
+      identifyBtn.disabled = false;
+      identifyBtn.classList.remove('listening');
     }
 
     async function fetchJson(url, signal) {
@@ -508,7 +655,6 @@
         return STUCK_DELAY;
       }
 
-      // Jingle/mainos, esim. "XFM - HITS DIFFERENTLY"
       const isPromo = trackInfo.artist.toLowerCase() === station.name.toLowerCase();
       return isPromo ? PROMO_DELAY : NORMAL_DELAY;
     }
@@ -543,7 +689,6 @@
 
         console.warn(`Track information request failed (${station.name}):`, error);
 
-        // TypeError = yhteysvirhe (tai CORS), AbortError = aikakatkaisu
         const isNetworkError = error.name === 'TypeError' || error.name === 'AbortError';
 
         if (isNetworkError && (!navigator.onLine || networkRetries < NETWORK_RETRY_DELAYS.length)) {
@@ -555,7 +700,6 @@
         }
       }
 
-      // Vain uusin haku saa ajastaa seuraavan
       if (fetchController === controller) {
         fetchController = null;
         metadataTimer = setTimeout(fetchNowPlaying, nextDelay);
@@ -801,6 +945,10 @@
       const resumePlayback = wantedPlaying;
 
       stopAudio();
+      identifyController?.abort();
+      resetIdentifyButton();
+      clearOverride();
+      stationInfo = null;
       currentStationKey = stationKey;
       stationSelect.value = stationKey;
       audio = stationKey === 'loop_edm' ? loopEdmAudio : normalAudio;
@@ -825,7 +973,6 @@
       fetchNowPlaying();
 
       if (wantedPlaying) {
-        // Peruuta mahdollinen pitkä backoff-ajastin, jotta yritys tapahtuu heti
         clearReconnect();
         reconnectAttempts = 0;
         scheduleReconnect(700);
@@ -842,7 +989,6 @@
         reconnectAttempts = 0;
         setUIPlayingState(true);
 
-        // Ääni palasi katkon jälkeen: hae kappaletiedot heti
         if (networkRetries > 0) {
           networkRetries = 0;
           fetchNowPlaying();
@@ -950,6 +1096,8 @@
         findTrackBtn.disabled = false;
       }
     });
+
+    identifyBtn.addEventListener('click', identifyTrack);
 
     stationSelect.addEventListener('change', (event) => {
       switchStation(event.target.value);
