@@ -70,6 +70,14 @@
       to { background: #ff4757; }
     }
 
+    .icon-btn[hidden] {
+      display: none;
+    }
+
+    .icon-btn.casting {
+      background: #2ed573;
+    }
+
     .badge {
       margin-bottom: .5rem;
       color: #888;
@@ -171,6 +179,11 @@
 <body>
   <main class="card">
     <div class="player-topbar">
+      <button id="cast-btn" class="icon-btn" type="button" aria-label="Cast" title="Cast" hidden>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 8V5h18v14h-7M3 12a7 7 0 0 1 7 7M3 16a3 3 0 0 1 3 3M3 19h.01"></path>
+        </svg>
+      </button>
       <button id="identify-btn" class="icon-btn" type="button" aria-label="Identify track" title="Identify track">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"></path>
@@ -361,6 +374,9 @@
     };
 
     const stationKeys = Object.keys(STATIONS);
+    const castBtn = document.getElementById('cast-btn');
+    let castTimer = null;
+    let lastCastKey = '';
     const trackTitleEl = document.getElementById('track-title');
     const stationBadgeEl = document.getElementById('station-badge');
     const playBtn = document.getElementById('play-btn');
@@ -751,6 +767,83 @@
       fetchNowPlaying();
     }
 
+    function getCastSession() {
+      return window.cast?.framework ? cast.framework.CastContext.getInstance().getCurrentSession() : null;
+    }
+
+    function syncCast() {
+      clearTimeout(castTimer);
+      castTimer = setTimeout(castMedia, 1500);
+    }
+
+    function setCastVolume(session, station) {
+      const maxGainDb = Math.max(...Object.values(STATIONS).map((item) => item.gainDb || 0));
+      const volume = new chrome.cast.Volume(Math.pow(10, ((station.gainDb || 0) - maxGainDb) / 20));
+      session.getMediaSession()?.setVolume(new chrome.cast.media.VolumeRequest(volume), () => {}, (error) => console.warn('Could not set cast volume:', error));
+    }
+
+    async function castMedia() {
+      const session = getCastSession();
+
+      if (!session || !wantedPlaying) {
+        return;
+      }
+
+      const station = STATIONS[currentStationKey];
+      const key = station.streamUrl;
+
+      if (key === lastCastKey) {
+        return;
+      }
+
+      lastCastKey = key;
+      const media = new chrome.cast.media.MediaInfo(station.streamUrl, station.isHls ? 'application/x-mpegurl' : 'audio/mpeg');
+      media.streamType = chrome.cast.media.StreamType.LIVE;
+      media.metadata = new chrome.cast.media.MusicTrackMediaMetadata();
+      media.metadata.title = station.name;
+      media.metadata.images = [new chrome.cast.Image(new URL(station.logo, window.location.href).href)];
+
+      try {
+        await session.loadMedia(new chrome.cast.media.LoadRequest(media));
+        setCastVolume(session, station);
+      } catch (error) {
+        lastCastKey = '';
+        console.warn('Cast failed:', error);
+      }
+    }
+
+    function stopCast() {
+      clearTimeout(castTimer);
+      lastCastKey = '';
+      const media = getCastSession()?.getMediaSession();
+      media?.stop(new chrome.cast.media.StopRequest(), () => {}, (error) => console.warn('Could not stop casting:', error));
+    }
+
+    window.__onGCastApiAvailable = (available) => {
+      if (!available) {
+        return;
+      }
+
+      const context = cast.framework.CastContext.getInstance();
+      context.setOptions({ receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
+      castBtn.hidden = false;
+
+      context.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, ({ sessionState }) => {
+        const { SESSION_STARTED, SESSION_RESUMED, SESSION_ENDED } = cast.framework.SessionState;
+        castBtn.classList.toggle('casting', Boolean(context.getCurrentSession()));
+
+        if ([SESSION_STARTED, SESSION_RESUMED, SESSION_ENDED].includes(sessionState)) {
+          lastCastKey = '';
+
+          if (wantedPlaying) {
+            playAudio(sessionState !== SESSION_ENDED);
+          }
+        }
+      });
+    };
+
+    castBtn.addEventListener('click', () => cast.framework.CastContext.getInstance().requestSession().catch((error) => console.warn('Cast session not started:', error)));
+
     function clearReconnect() {
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
@@ -780,7 +873,11 @@
       audio.load();
     }
 
-    function stopAudio() {
+    function stopAudio(keepCast) {
+      if (keepCast !== true) {
+        stopCast();
+      }
+
       wantedPlaying = false;
       playToken++;
       clearReconnect();
@@ -931,6 +1028,14 @@
         reconnectAttempts = 0;
       }
 
+      if (getCastSession()) {
+        destroyStream();
+        setCacheStatus(null);
+        setUIPlayingState(true);
+        syncCast();
+        return;
+      }
+
       if (station.gainDb) {
         setupGain(audio, station.gainDb);
 
@@ -980,7 +1085,7 @@
 
       const resumePlayback = wantedPlaying;
 
-      stopAudio();
+      stopAudio(true);
       identifyController?.abort();
       resetIdentifyButton();
       clearOverride();
@@ -1186,5 +1291,6 @@
       }
     }
   </script>
+  <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 </body>
 </html>
