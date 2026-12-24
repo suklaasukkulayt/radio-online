@@ -70,6 +70,10 @@
       to { background: #ff4757; }
     }
 
+    #cast-btn {
+      margin-right: auto;
+    }
+
     .icon-btn[hidden] {
       display: none;
     }
@@ -239,6 +243,7 @@
     const REQUEST_TIMEOUT = 8000;
     const RECOGNIZE_URL = 'https://radio-api.suklaasukkulayt.workers.dev/';
     const IDENTIFIED_DURATION = 180000;
+    const IDENTIFIED_DURATION_WITH_API = 120000;
     const NETWORK_RETRY_DELAYS = [1000, 3000, 5000, 10000, 15000];
 
     const cleanText = (value) => value === null || value === undefined ? '' : String(value).trim();
@@ -369,7 +374,8 @@
         streamUrl: 'https://ext-stream-pl10.nm-elemental.nelonenmedia.fi/HEE/master.m3u8?rp_source=1',
         apiUrl: 'https://scraper2.onlineradiobox.com/763?l=0',
         isHls: true,
-        parseData: splitRadioBox
+        parseData: splitRadioBox,
+        gainDb: 10
       }
     };
 
@@ -529,6 +535,10 @@
       }
     }
 
+    function isRealTrack(trackInfo) {
+      return Boolean(trackInfo?.artist) && trackInfo.title !== UNAVAILABLE && trackInfo.artist.toLowerCase() !== STATIONS[currentStationKey].name.toLowerCase();
+    }
+
     function clearOverride() {
       clearTimeout(overrideTimer);
       overrideTimer = null;
@@ -632,7 +642,7 @@
 
         clearOverride();
         showTrack({ artist: data.artist, title: data.title }, data.provider);
-        overrideTimer = setTimeout(endOverride, IDENTIFIED_DURATION);
+        overrideTimer = setTimeout(endOverride, isRealTrack(stationInfo) ? IDENTIFIED_DURATION_WITH_API : IDENTIFIED_DURATION);
       } catch (error) {
         if (identifyController === controller) {
           console.warn('Track identification failed:', error);
@@ -1232,6 +1242,11 @@
 
       try {
         await fetchNowPlaying();
+
+        if (!identifyController && isRealTrack(stationInfo)) {
+          clearOverride();
+          showTrack(stationInfo);
+        }
       } finally {
         findTrackBtn.disabled = false;
       }
