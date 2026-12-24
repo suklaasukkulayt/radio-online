@@ -316,9 +316,11 @@
         streamUrl: 'https://ext-stream-pl10.nm-elemental.nelonenmedia.fi/HEE/fragments/index-128k.m3u8',
         apiUrl: 'https://scraper2.onlineradiobox.com/fi.loopedm?l=0',
         isHls: true,
-        parseData: splitRadioBox
+        parseData: splitRadioBox,
+        gainDb: 10
       },
       radio_galaxy: {
+        gainDb: 6,
         name: 'Radio Galaxy',
         logo: './images/radio_galaxy.png',
         streamUrl: 'https://solid1.streamupsolutions.com/proxy/tfcgioyq?mp=/stream',
@@ -349,13 +351,10 @@
     const identifyBtn = document.getElementById('identify-btn');
     const favicon = document.getElementById('dynamic-favicon');
     const normalAudio = new Audio();
-    const loopEdmAudio = new Audio();
     normalAudio.preload = 'auto';
-    loopEdmAudio.preload = 'auto';
-    loopEdmAudio.crossOrigin = 'anonymous';
+    const boostedAudios = {};
     let audio = normalAudio;
-    let loopEdmContext = null;
-    let loopEdmGain = null;
+    let audioContext = null;
     let hls = null;
     let currentStationKey = 'xfm';
     let isPlaying = false;
@@ -375,23 +374,35 @@
     let cacheActive = false;
     let cacheStep = 0;
 
-    function setupLoopEdmGain() {
-      if (loopEdmGain) {
-        return;
+    function getStationAudio(stationKey) {
+      if (!STATIONS[stationKey].gainDb) {
+        return normalAudio;
       }
+
+      if (!boostedAudios[stationKey]) {
+        const element = new Audio();
+        element.preload = 'auto';
+        element.crossOrigin = 'anonymous';
+        addAudioEvents(element);
+        boostedAudios[stationKey] = element;
+      }
+
+      return boostedAudios[stationKey];
+    }
+
+    function setupGain(element, gainDb) {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
 
-      if (!AudioContextClass) {
-        console.warn('Web Audio is not supported. Loop EDM gain boost is unavailable.');
+      if (!AudioContextClass || element.boosted) {
         return;
       }
 
       try {
-        loopEdmContext = new AudioContextClass();
-        const source = loopEdmContext.createMediaElementSource(loopEdmAudio);
-        const gain = loopEdmContext.createGain();
-        const limiter = loopEdmContext.createDynamicsCompressor();
-        gain.gain.value = Math.pow(10, 10 / 20);
+        audioContext = audioContext || new AudioContextClass();
+        const source = audioContext.createMediaElementSource(element);
+        const gain = audioContext.createGain();
+        const limiter = audioContext.createDynamicsCompressor();
+        gain.gain.value = Math.pow(10, gainDb / 20);
         limiter.threshold.value = -1;
         limiter.knee.value = 0;
         limiter.ratio.value = 20;
@@ -399,10 +410,10 @@
         limiter.release.value = 0.2;
         source.connect(gain);
         gain.connect(limiter);
-        limiter.connect(loopEdmContext.destination);
-        loopEdmGain = gain;
+        limiter.connect(audioContext.destination);
+        element.boosted = true;
       } catch (error) {
-        console.warn('Could not enable Loop EDM gain boost:', error);
+        console.warn('Could not enable gain boost:', error);
       }
     }
 
@@ -893,13 +904,11 @@
         reconnectAttempts = 0;
       }
 
-      if (audio === loopEdmAudio) {
-        setupLoopEdmGain();
+      if (station.gainDb) {
+        setupGain(audio, station.gainDb);
 
-        if (loopEdmContext && loopEdmContext.state === 'suspended') {
-          loopEdmContext.resume().catch((error) => {
-            console.warn('Could not resume the audio context:', error);
-          });
+        if (audioContext?.state === 'suspended') {
+          audioContext.resume().catch((error) => console.warn('Could not resume the audio context:', error));
         }
       }
 
@@ -951,7 +960,7 @@
       stationInfo = null;
       currentStationKey = stationKey;
       stationSelect.value = stationKey;
-      audio = stationKey === 'loop_edm' ? loopEdmAudio : normalAudio;
+      audio = getStationAudio(stationKey);
       audio.volume = Number(volumeSlider.value) / 100;
 
       stationBadgeEl.textContent = `Now playing (${STATIONS[stationKey].name})`;
@@ -1040,7 +1049,6 @@
     }
 
     addAudioEvents(normalAudio);
-    addAudioEvents(loopEdmAudio);
 
     playBtn.addEventListener('click', () => {
       if (suppressPlayClick) {
@@ -1106,8 +1114,7 @@
     volumeSlider.addEventListener('input', (event) => {
       const volume = Number(event.target.value) / 100;
 
-      normalAudio.volume = volume;
-      loopEdmAudio.volume = volume;
+      audio.volume = volume;
       volumeText.textContent = `${event.target.value}%`;
     });
 
