@@ -13,6 +13,7 @@ Listen to live web streams for radio stations, with song titles (for most of the
 - Radio 1 (Rhodes)
 - Sunshine LIVE (Germany)
 - Radio 90s Eurodance (Kazakhstan)
+- George FM (New Zealand)
 
 ## Media player API(use your bluetooth devices to control playback)
 - Play/Pause/Stop: Start/stop playback
