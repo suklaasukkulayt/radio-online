@@ -483,7 +483,14 @@
       const element = audio;
       const restoreVolume = () => element.volume = Number(volumeSlider.value) / 100;
 
-      utterance.lang = 'en-US';
+      const englishVoices = speechSynthesis.getVoices().filter((voice) => /^en([-_]|$)/i.test(voice.lang));
+      const englishVoice = englishVoices.find((voice) => /^en[-_]US/i.test(voice.lang)) || englishVoices[0];
+
+      if (englishVoice) {
+        utterance.voice = englishVoice;
+      }
+
+      utterance.lang = englishVoice?.lang.replace('_', '-') || 'en-US';
       utterance.rate = 0.7;
       utterance.onend = restoreVolume;
       utterance.onerror = restoreVolume;
@@ -1382,6 +1389,7 @@
       }
     }, 10000);
 
+    window.speechSynthesis?.getVoices();
     startMetadataUpdates();
 
     if ('mediaSession' in navigator) {
