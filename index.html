@@ -221,6 +221,7 @@
           <option value="radio1">Radio 1</option>
           <option value="eurodance90">Radio 90s Eurodance</option>
           <option value="sunshine_live">Sunshine LIVE</option>
+          <option value="georgefm">George FM</option>
         </select>
       </div>
 
@@ -376,6 +377,14 @@
         isHls: true,
         parseData: splitRadioBox,
         gainDb: 10
+      },
+      georgefm: {
+        name: 'George FM',
+        logo: './images/georgefm.png',
+        streamUrl: 'https://mediaworks.streamguys1.com/george_net/playlist.m3u8',
+        apiUrl: 'https://scraper2.onlineradiobox.com/1165?l=0',
+        isHls: true,
+        parseData: splitRadioBox
       }
     };
 
