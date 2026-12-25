@@ -364,7 +364,7 @@
         name: 'Radio 90s Eurodance',
         logo: './images/eurodance90.png',
         streamUrl: 'https://stream-eurodance90.fr/radio/8000/128.mp3',
-        apiUrl: 'https://nc.prod.radio-api.net/stations/now-playing?stationIds=eurodance90',
+        apiUrl: `${RECOGNIZE_URL}?api=${encodeURIComponent('https://nc.prod.radio-api.net/stations/now-playing?stationIds=eurodance90')}`,
         isHls: false,
         parseData: parseRadioNet
       },
