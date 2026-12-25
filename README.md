@@ -18,6 +18,7 @@ Listen to live web streams for radio stations, with song titles (for most of the
 - Play/Pause/Stop: Start/stop playback
 - Next: Next station
 - Prev: Shazam search
+- Seek forward/backward, mic toggle, hang up: speak the track, artist and station (TTS)
 - Cover art: station logo
 - Title: song title
 - Artist: song artist
