@@ -484,6 +484,7 @@
       const restoreVolume = () => element.volume = Number(volumeSlider.value) / 100;
 
       utterance.lang = 'en-US';
+      utterance.rate = 0.7;
       utterance.onend = restoreVolume;
       utterance.onerror = restoreVolume;
       speechSynthesis.cancel();
