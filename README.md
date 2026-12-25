@@ -1,5 +1,5 @@
 # Radio online
-Listen to live web streams for radio stations, with song titles (for most of the stations), Shazam search, media API support (and playback controls) and some other features  
+Listen to live web streams for radio stations, with song titles (for most of the stations), Shazam search, media API support and some other features.  
 [radio.suklaasukkula.dev](https://radio.suklaasukkula.dev)  
 
 ## Current stations
@@ -11,3 +11,13 @@ Listen to live web streams for radio stations, with song titles (for most of the
 - Loop EDM (Finland)
 - Radio Galaxy (Rhodes)
 - Radio 1 (Rhodes)
+- Sunshine LIVE (Germany)
+- Radio 90s Eurodance (Kazakhstan)
+
+## Media player API(use your bluetooth devices to control playback)
+- Play/Pause/Stop: Start/stop playback
+- Next: Next station
+- Prev: Shazam search
+- Cover art: station logo
+- Title: song title
+- Artist: song artist
