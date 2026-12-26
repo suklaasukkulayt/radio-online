@@ -178,6 +178,26 @@
       align-items: center;
       gap: 10px;
     }
+    .details-link {
+      display: block;
+      margin: -.4rem 0 1rem;
+      color: #888;
+      font-size: .75rem;
+    }
+
+    .details-text {
+      margin-bottom: 1rem;
+      color: #aaa;
+      font-size: .72rem;
+      line-height: 1.4;
+      text-align: left;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
   </style>
 </head>
 <body>
@@ -203,6 +223,9 @@
 
     <div id="station-badge" class="badge">Now playing (XFM)</div>
     <h1 id="track-title">Loading...</h1>
+
+    <a id="details-link" class="details-link" href="#" hidden>Details</a>
+    <div id="details-text" class="details-text" hidden></div>
 
     <div class="controls">
       <button id="play-btn" type="button">Play</button>
@@ -393,6 +416,8 @@
     let castTimer = null;
     let lastCastKey = '';
     const trackTitleEl = document.getElementById('track-title');
+    const detailsLink = document.getElementById('details-link');
+    const detailsText = document.getElementById('details-text');
     const stationBadgeEl = document.getElementById('station-badge');
     const playBtn = document.getElementById('play-btn');
     const stationSelect = document.getElementById('station-select');
@@ -475,8 +500,12 @@
     }
 
     function pausePlayback() {
-      keepAlive.pause();
       stopAudio();
+      setTimeout(() => {
+        if (!wantedPlaying) {
+          keepAlive.pause();
+        }
+      }, 500);
     }
 
     function announceTrack() {
@@ -777,13 +806,64 @@
       }
     }
 
-    async function getTrackInfo(station, signal) {
-      if (!station.backupApiUrl) {
-        return station.parseData(await fetchJson(station.apiUrl, signal));
+    function setLookupError(text) {
+      detailsText.textContent = text;
+      detailsLink.hidden = !text;
+      detailsText.hidden = detailsText.hidden || !text;
+    }
+
+    async function describeError(error, url, signal) {
+      if (error.name === 'AbortError') {
+        return `Timeout: no response in ${REQUEST_TIMEOUT / 1000} s`;
+      }
+
+      if (error.name === 'SyntaxError') {
+        return 'Response is not valid JSON';
+      }
+
+      if (error.name !== 'TypeError') {
+        return error.message;
+      }
+
+      if (!navigator.onLine) {
+        return 'No internet connection';
       }
 
       try {
-        const trackInfo = station.parseData(await fetchJson(station.apiUrl, signal));
+        await fetch(url, { mode: 'no-cors', cache: 'no-store', signal });
+        return 'CORS blocked: the server responds, but the browser may not read the response (the real status, e.g. 404, is hidden)';
+      } catch (probeError) {
+        return 'Network error: server not reachable (DNS, TLS, offline or blocked by an extension)';
+      }
+    }
+
+    async function requestTrack(url, parse, signal, errors) {
+      try {
+        const data = await fetchJson(url, signal);
+        const trackInfo = parse(data);
+
+        if (!trackInfo || trackInfo.title === UNAVAILABLE) {
+          const fields = data && typeof data === 'object' ? Object.keys(data).join(', ') : '';
+          errors.push(`${url}\nNo title field in response (fields: ${fields || 'none'})`);
+        }
+
+        return trackInfo;
+      } catch (error) {
+        if (!signal.aborted) {
+          errors.push(`${url}\n${await describeError(error, url, signal)}`);
+        }
+
+        throw error;
+      }
+    }
+
+    async function getTrackInfo(station, signal, errors) {
+      if (!station.backupApiUrl) {
+        return requestTrack(station.apiUrl, station.parseData, signal, errors);
+      }
+
+      try {
+        const trackInfo = await requestTrack(station.apiUrl, station.parseData, signal, errors);
 
         if (trackInfo) {
           return trackInfo;
@@ -796,7 +876,7 @@
         console.warn(`Primary track API failed (${station.name}), using backup:`, error);
       }
 
-      return splitRadioBox(await fetchJson(station.backupApiUrl, signal));
+      return requestTrack(station.backupApiUrl, splitRadioBox, signal, errors);
     }
 
     function getNextDelay(station, trackInfo) {
@@ -829,15 +909,17 @@
       const stationKey = currentStationKey;
       const station = STATIONS[stationKey];
       let nextDelay = NORMAL_DELAY;
+      const errors = [];
 
       try {
-        const trackInfo = await getTrackInfo(station, controller.signal);
+        const trackInfo = await getTrackInfo(station, controller.signal, errors);
 
         if (controller.signal.aborted) {
           return;
         }
 
         networkRetries = 0;
+        setLookupError(trackInfo.title === UNAVAILABLE ? errors.join('\n\n') : '');
         updateMetadata(stationKey, trackInfo);
         nextDelay = getNextDelay(station, trackInfo);
       } catch (error) {
@@ -846,6 +928,7 @@
         }
 
         console.warn(`Track information request failed (${station.name}):`, error);
+        setLookupError(errors.join('\n\n') || error.message);
 
         const isNetworkError = error.name === 'TypeError' || error.name === 'AbortError';
 
@@ -1200,6 +1283,7 @@
       resetIdentifyButton();
       clearOverride();
       stationInfo = null;
+      setLookupError('');
       currentStationKey = stationKey;
       stationSelect.value = stationKey;
       audio = getStationAudio(stationKey);
@@ -1354,6 +1438,11 @@
     });
 
     identifyBtn.addEventListener('click', identifyTrack);
+
+    detailsLink.addEventListener('click', (event) => {
+      event.preventDefault();
+      detailsText.hidden = !detailsText.hidden;
+    });
 
     stationSelect.addEventListener('change', (event) => {
       switchStation(event.target.value);
