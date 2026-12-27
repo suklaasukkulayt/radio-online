@@ -1,5 +1,5 @@
 # Radio online
-Listen to live web streams for radio stations, with song titles (for most of the stations), Shazam search, media API support and some other features.  
+Listen to live web streams for radio stations, with song titles (for most of the stations), Shazam search, media API support, data save features and more!  
 [radio.suklaasukkula.dev](https://radio.suklaasukkula.dev)  
 
 ## Current stations
