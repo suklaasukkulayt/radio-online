@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Online Radio</title>
   <link id="dynamic-favicon" rel="icon" href="./images/xfm.png">
@@ -473,6 +474,7 @@
     let identifiedTrack = null;
     let currentView = null;
     let lastUtterance = null;
+    const speechAudio = new Audio();
     let sessionHeld = false;
     let lastPosition = -1;
     let stalledChecks = 0;
@@ -564,18 +566,25 @@
     }
 
     function speak(text) {
-      if (!('speechSynthesis' in window)) {
-        return;
-      }
-
-      const utterance = new SpeechSynthesisUtterance(text);
       const element = audio;
+      const token = {};
       const restoreVolume = () => {
-        if (lastUtterance === utterance) {
+        if (lastUtterance === token) {
           element.volume = Number(volumeSlider.value) / 100;
         }
       };
 
+      lastUtterance = token;
+      window.speechSynthesis?.cancel();
+      speechAudio.pause();
+      element.volume = Number(volumeSlider.value) / 500;
+
+      if (document.hidden || !('speechSynthesis' in window)) {
+        speakWithAudio(text, restoreVolume);
+        return;
+      }
+
+      const utterance = new SpeechSynthesisUtterance(text);
       const englishVoices = speechSynthesis.getVoices().filter((voice) => /^en([-_]|$)/i.test(voice.lang));
       const englishVoice = englishVoices.find((voice) => /^en[-_]US/i.test(voice.lang)) || englishVoices[0];
 
@@ -587,10 +596,19 @@
       utterance.rate = 0.7;
       utterance.onend = restoreVolume;
       utterance.onerror = restoreVolume;
-      lastUtterance = utterance;
-      speechSynthesis.cancel();
-      element.volume = Number(volumeSlider.value) / 500;
       speechSynthesis.speak(utterance);
+    }
+
+    function speakWithAudio(text, done) {
+      speechAudio.onended = done;
+      speechAudio.onerror = done;
+      speechAudio.src = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=${encodeURIComponent(text.slice(0, 200))}`;
+      speechAudio.defaultPlaybackRate = 0.85;
+      speechAudio.volume = Number(volumeSlider.value) / 100;
+      speechAudio.play().catch((error) => {
+        console.warn('Could not play the speech audio:', error);
+        done();
+      });
     }
 
     function getStationAudio(stationKey) {
