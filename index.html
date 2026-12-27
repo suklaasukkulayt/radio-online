@@ -198,6 +198,10 @@
     [hidden] {
       display: none !important;
     }
+
+    .output-menu {
+      margin-bottom: 1rem;
+    }
   </style>
 </head>
 <body>
@@ -219,6 +223,20 @@
           <path d="m16 16 5 5"></path>
         </svg>
       </button>
+      <button id="output-btn" class="icon-btn" type="button" aria-label="Speech output" title="Speech output" aria-expanded="false">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div id="output-menu" class="control-group output-menu" hidden>
+      <label for="output-select">Speak station and Shazam result:</label>
+      <select id="output-select">
+        <option value="off">Speaker (silent)</option>
+        <option value="auto">Detect headphones (needs mic permission)</option>
+        <option value="headphones">Headphones (always speak)</option>
+      </select>
     </div>
 
     <div id="station-badge" class="badge">Now playing (XFM)</div>
@@ -416,6 +434,9 @@
     let castTimer = null;
     let lastCastKey = '';
     const trackTitleEl = document.getElementById('track-title');
+    const outputBtn = document.getElementById('output-btn');
+    const outputMenu = document.getElementById('output-menu');
+    const outputSelect = document.getElementById('output-select');
     const detailsLink = document.getElementById('details-link');
     const detailsText = document.getElementById('details-text');
     const stationBadgeEl = document.getElementById('station-badge');
@@ -450,6 +471,8 @@
     let cacheActive = false;
     let cacheStep = 0;
     let identifiedTrack = null;
+    let currentView = null;
+    let lastUtterance = null;
     let sessionHeld = false;
     let lastPosition = -1;
     let stalledChecks = 0;
@@ -508,18 +531,50 @@
       }, 500);
     }
 
+    async function usesHeadphones() {
+      if (outputSelect.value !== 'auto') {
+        return outputSelect.value === 'headphones';
+      }
+
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const defaultOutput = devices.find((device) => device.kind === 'audiooutput' && device.deviceId === 'default' && device.label);
+        const candidates = defaultOutput ? [defaultOutput] : devices.filter((device) => device.kind !== 'videoinput');
+        return candidates.some((device) => /headphone|headset|earphone|earbud|airpods|buds|kuulok/i.test(device.label) && !/earpiece/i.test(device.label));
+      } catch (error) {
+        console.warn('Could not detect the audio device:', error);
+        return false;
+      }
+    }
+
+    async function speakIfHeadphones(text) {
+      if (await usesHeadphones()) {
+        speak(text);
+      }
+    }
+
+    function trackSpeech(track) {
+      const station = STATIONS[currentStationKey];
+      const hasTitle = Boolean(track) && track.title !== UNAVAILABLE;
+      return hasTitle ? `${track.title}${track.artist ? ` by ${track.artist}` : ''} - ${station.name}` : station.name;
+    }
+
     function announceTrack() {
+      speak(trackSpeech(identifiedTrack || stationInfo));
+    }
+
+    function speak(text) {
       if (!('speechSynthesis' in window)) {
         return;
       }
 
-      const station = STATIONS[currentStationKey];
-      const track = identifiedTrack || stationInfo;
-      const hasTitle = Boolean(track) && track.title !== UNAVAILABLE;
-      const text = hasTitle ? `${track.title}${track.artist ? ` by ${track.artist}` : ''} - ${station.name}` : station.name;
       const utterance = new SpeechSynthesisUtterance(text);
       const element = audio;
-      const restoreVolume = () => element.volume = Number(volumeSlider.value) / 100;
+      const restoreVolume = () => {
+        if (lastUtterance === utterance) {
+          element.volume = Number(volumeSlider.value) / 100;
+        }
+      };
 
       const englishVoices = speechSynthesis.getVoices().filter((voice) => /^en([-_]|$)/i.test(voice.lang));
       const englishVoice = englishVoices.find((voice) => /^en[-_]US/i.test(voice.lang)) || englishVoices[0];
@@ -532,6 +587,7 @@
       utterance.rate = 0.7;
       utterance.onend = restoreVolume;
       utterance.onerror = restoreVolume;
+      lastUtterance = utterance;
       speechSynthesis.cancel();
       element.volume = Number(volumeSlider.value) / 500;
       speechSynthesis.speak(utterance);
@@ -603,6 +659,7 @@
       cacheActive = Number.isFinite(second);
       cacheStep = cacheActive ? Math.min(5, Math.max(1, second)) : 0;
       renderPlayButton();
+      renderTrack();
     }
 
     function setStationArtwork(stationKey) {
@@ -640,12 +697,19 @@
       const suffix = source ? ` (${source})` : '';
       const displayText = `${trackInfo.artist ? `${trackInfo.artist} - ` : ''}${trackInfo.title}${suffix}`;
       document.title = `${displayText} | ${station.name}`;
-      trackTitleEl.textContent = displayText;
+      currentView = { displayText, title: `${trackInfo.title}${suffix}`, artist: trackInfo.artist || station.name };
+      renderTrack();
+    }
+
+    function renderTrack() {
+      const station = STATIONS[currentStationKey];
+      const cacheText = cacheActive ? `Caching... ${cacheStep}/5s` : '';
+      trackTitleEl.textContent = cacheText || currentView?.displayText || 'Loading...';
 
       if ('mediaSession' in navigator && 'MediaMetadata' in window) {
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: `${trackInfo.title}${suffix}`,
-          artist: trackInfo.artist || station.name,
+          title: cacheText || currentView?.title || station.name,
+          artist: currentView?.artist || station.name,
           album: station.name,
           artwork: [{
             src: new URL(station.logo, window.location.href).href,
@@ -672,7 +736,8 @@
       if (stationInfo) {
         showTrack(stationInfo);
       } else {
-        trackTitleEl.textContent = 'Loading...';
+        currentView = null;
+        renderTrack();
         fetchNowPlaying();
       }
     }
@@ -723,7 +788,7 @@
       return Array.from({ length: Math.min(decoded.length, 12 * 16000) }, (_, i) => Math.round(Math.max(-1, Math.min(1, channels.reduce((sum, channel) => sum + channel[i], 0) / channels.length)) * 32767));
     }
 
-    async function identifyTrack() {
+    async function identifyTrack(announce = false) {
       if (identifyController) {
         return;
       }
@@ -765,6 +830,11 @@
         clearOverride();
         identifiedTrack = { artist: cleanText(data.artist), title: data.title };
         showTrack(identifiedTrack, data.provider);
+
+        if (announce) {
+          speakIfHeadphones(trackSpeech(identifiedTrack));
+        }
+
         overrideTimer = setTimeout(endOverride, isRealTrack(stationInfo) ? IDENTIFIED_DURATION_WITH_API : IDENTIFIED_DURATION);
       } catch (error) {
         if (identifyController === controller) {
@@ -1290,7 +1360,8 @@
       audio.volume = Number(volumeSlider.value) / 100;
 
       stationBadgeEl.textContent = `Now playing (${STATIONS[stationKey].name})`;
-      trackTitleEl.textContent = 'Loading...';
+      currentView = null;
+      renderTrack();
 
       startMetadataUpdates();
 
@@ -1437,7 +1508,36 @@
       }
     });
 
-    identifyBtn.addEventListener('click', identifyTrack);
+    identifyBtn.addEventListener('click', () => identifyTrack());
+
+    try {
+      outputSelect.value = localStorage.getItem('outputMode') || 'off';
+    } catch (error) {
+      console.warn('Could not load the output setting:', error);
+    }
+
+    outputBtn.addEventListener('click', () => {
+      outputMenu.hidden = !outputMenu.hidden;
+      outputBtn.setAttribute('aria-expanded', String(!outputMenu.hidden));
+    });
+
+    outputSelect.addEventListener('change', async () => {
+      if (outputSelect.value === 'auto') {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream.getTracks().forEach((track) => track.stop());
+        } catch (error) {
+          console.warn('Microphone permission denied:', error);
+          outputSelect.value = 'off';
+        }
+      }
+
+      try {
+        localStorage.setItem('outputMode', outputSelect.value);
+      } catch (error) {
+        console.warn('Could not save the output setting:', error);
+      }
+    });
 
     detailsLink.addEventListener('click', (event) => {
       event.preventDefault();
@@ -1499,8 +1599,9 @@
 	  const currentIndex = stationKeys.indexOf(currentStationKey);
           const nextIndex = (currentIndex + 1) % stationKeys.length;
           switchStation(stationKeys[nextIndex]);
+          speakIfHeadphones(STATIONS[stationKeys[nextIndex]].name);
 	},
-        previoustrack: identifyTrack,
+        previoustrack: () => identifyTrack(true),
         togglemicrophone: announceTrack,
         hangup: announceTrack
       };
